@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Evaluación enviada</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <main class="page-shell">
+        <section class="card success-card">
+            <div class="success-icon">✓</div>
+            <h1>Gracias por tu participación</h1>
+            <p>Tu evaluación fue registrada correctamente.</p>
+            <a class="button" href="{{ url_for('index') }}">Realizar otra evaluación</a>
+        </section>
+    </main>
+</body>
+</html>

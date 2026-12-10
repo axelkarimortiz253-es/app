@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Panel de administración</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <main class="page-shell">
+        <header class="topbar">
+            <div class="brand">
+                <img class="brand-logo" src="{{ url_for('static', filename='logo.svg') }}" alt="Logotipo del sistema">
+                <span>Sistema de evaluación</span>
+            </div>
+            <nav>
+                <a href="{{ url_for('admin') }}">Panel</a>
+                <a href="{{ url_for('index') }}">Cuestionario</a>
+            </nav>
+        </header>
+
+        <section class="card">
+            <div class="card-header">
+                <h1>Panel de administración</h1>
+                <p class="subtitle">Administra el catálogo de docentes y revisa las evaluaciones recibidas.</p>
+                <p class="subtitle">Abre esta base con DB Browser for SQLite: <code>{{ database_path }}</code></p>
+            </div>
+            <div class="card-body">
+                <div class="admin-links">
+                    <a class="admin-link-card" href="{{ url_for('administrar_docentes') }}">
+                        <span class="admin-link-icon">01</span>
+                        <span>
+                            <strong>Administrar docentes</strong>
+                            <small>Agrega docentes y asigna su grupo.</small>
+                        </span>
+                        <span class="admin-link-arrow" aria-hidden="true">→</span>
+                    </a>
+                    <a class="admin-link-card" href="{{ url_for('registros') }}">
+                        <span class="admin-link-icon">02</span>
+                        <span>
+                            <strong>Registros de evaluación</strong>
+                            <small>Consulta las evaluaciones y sus promedios.</small>
+                        </span>
+                        <span class="admin-link-arrow" aria-hidden="true">→</span>
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <form class="logout-form" method="post" action="{{ url_for('cerrar_sesion') }}">
+            <button class="button-secondary" type="submit">Cerrar sesión</button>
+        </form>
+    </main>
+</body>
+</html>

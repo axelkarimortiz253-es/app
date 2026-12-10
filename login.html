@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Acceso de administración</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <main class="page-shell">
+        <header class="topbar">
+            <div class="brand">
+                <img class="brand-logo" src="{{ url_for('static', filename='logo.svg') }}" alt="Logotipo del sistema">
+                <span>Sistema de evaluación</span>
+            </div>
+            <nav>
+                <a href="{{ url_for('index') }}">Cuestionario</a>
+            </nav>
+        </header>
+
+        <section class="card login-card">
+            <div class="card-header">
+                <h1>Administración</h1>
+                <p class="subtitle">Inicia sesión para administrar docentes y consultar registros.</p>
+            </div>
+
+            {% with mensajes = get_flashed_messages() %}
+                {% if mensajes %}
+                    <div class="mensajes">
+                        {% for mensaje in mensajes %}<p>{{ mensaje }}</p>{% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            <form class="card-body login-form" method="post">
+                <div class="field">
+                    <label for="usuario">Usuario</label>
+                    <input id="usuario" name="usuario" type="text" autocomplete="username" required autofocus>
+                </div>
+                <div class="field">
+                    <label for="contrasena">Contraseña</label>
+                    <input id="contrasena" name="contrasena" type="password" autocomplete="current-password" required>
+                </div>
+                <button type="submit">Iniciar sesión</button>
+            </form>
+        </section>
+    </main>
+</body>
+</html>

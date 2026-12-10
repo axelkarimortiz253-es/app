@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Evaluación docente</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <main class="page-shell">
+        <header class="topbar">
+            <div class="brand">
+                <img class="brand-logo" src="{{ url_for('static', filename='logo.svg') }}" alt="Logotipo del sistema">
+                <span>Sistema de evaluación</span>
+            </div>
+            <nav>
+                <a href="{{ url_for('index') }}">Cuestionario</a>
+            </nav>
+        </header>
+
+        <section class="card">
+            <div class="card-header">
+                <h1>Evaluación docente</h1>
+                <p class="subtitle">Selecciona una respuesta para cada aspecto.</p>
+            </div>
+
+            {% with mensajes = get_flashed_messages() %}
+                {% if mensajes %}
+                    <div class="mensajes">
+                        {% for mensaje in mensajes %}<p>{{ mensaje }}</p>{% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            <form class="card-body" method="post">
+                <div class="datos-basicos">
+                    <div class="field">
+                        <label for="grupo">Grupo</label>
+                        <select id="grupo" name="grupo" required>
+                            <option value="">Seleccione un grupo</option>
+                            {% for grupo in grupos %}
+                                <option value="{{ grupo.grupo }}">{{ grupo.grupo }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="docente_id">Docente</label>
+                        <select id="docente_id" name="docente_id" required disabled>
+                            <option value="">Primero seleccione un grupo</option>
+                            {% for docente in docentes %}
+                                <option value="{{ docente.id }}" data-grupo="{{ docente.grupo }}">{{ docente.nombre }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+        {% for pregunta in preguntas %}
+            {% set numero_pregunta = loop.index %}
+            <fieldset class="pregunta">
+                <legend>{{ numero_pregunta }}. {{ pregunta }}</legend>
+                <div class="escala">
+                    {% for valor in range(1, 6) %}
+                        <label>
+                            <input type="radio" name="p{{ numero_pregunta }}" value="{{ valor }}" required>
+                            {{ valor }}
+                        </label>
+                    {% endfor %}
+                </div>
+            </fieldset>
+        {% endfor %}
+
+                <div class="abiertas">
+                    {% for pregunta in preguntas_abiertas %}
+                        <div class="abierta">
+                            <label for="abierta{{ loop.index }}">{{ pregunta }}</label>
+                            <textarea id="abierta{{ loop.index }}" name="abierta{{ loop.index }}"></textarea>
+                        </div>
+                    {% endfor %}
+                </div>
+
+                <div class="actions">
+                    <button type="submit">Enviar evaluación</button>
+                </div>
+            </form>
+        </section>
+    </main>
+    <script>
+        const grupoSelect = document.getElementById("grupo");
+        const docenteSelect = document.getElementById("docente_id");
+        const docentes = Array.from(docenteSelect.querySelectorAll("option[data-grupo]"));
+        const docentePlaceholder = docenteSelect.options[0];
+
+        grupoSelect.addEventListener("change", () => {
+            docenteSelect.value = "";
+            while (docenteSelect.options.length > 1) {
+                docenteSelect.remove(1);
+            }
+
+            const grupoSeleccionado = grupoSelect.value;
+            docentePlaceholder.textContent = grupoSeleccionado
+                ? "Seleccione un docente"
+                : "Primero seleccione un grupo";
+            docentes
+                .filter((docente) => docente.dataset.grupo === grupoSeleccionado)
+                .forEach((docente) => docenteSelect.add(docente.cloneNode(true)));
+            docenteSelect.disabled = !grupoSeleccionado;
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Registros de evaluación</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <main class="page-shell" style="width:min(1100px, calc(100% - 32px))">
+        <header class="topbar">
+            <div class="brand">
+                <img class="brand-logo" src="{{ url_for('static', filename='logo.svg') }}" alt="Logotipo del sistema">
+                <span>Sistema de evaluación</span>
+            </div>
+            <nav>
+                <a href="{{ url_for('admin') }}">Panel</a>
+                <a href="{{ url_for('administrar_docentes') }}">Docentes</a>
+                <a href="{{ url_for('registros') }}">Registros</a>
+                <a href="{{ url_for('index') }}">Cuestionario</a>
+            </nav>
+        </header>
+
+        <section class="card">
+            <div class="card-header">
+                <h1>Registros de evaluación</h1>
+            </div>
+            {% with mensajes = get_flashed_messages() %}
+                {% if mensajes %}
+                    <div class="mensajes">
+                        {% for mensaje in mensajes %}<p>{{ mensaje }}</p>{% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+            <div class="card-body">
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Docente</th>
+                                <th>Grupo</th>
+                                <th>Fecha</th>
+                                <th>Promedio</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for evaluacion in evaluaciones %}
+                                <tr>
+                                    <td>{{ evaluacion.nombre_docente }}</td>
+                                    <td>{{ evaluacion.grupo }}</td>
+                                    <td>{{ evaluacion.fecha }}</td>
+                                    <td>{{ "%.2f"|format(evaluacion.promedio) }}</td>
+                                    <td>
+                                        <form method="post" action="{{ url_for('eliminar_evaluacion', evaluacion_id=evaluacion.id) }}" onsubmit="return confirm('¿Eliminar este registro de evaluación?');">
+                                            <button class="button-danger" type="submit">Eliminar</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            {% else %}
+                                <tr><td colspan="5">No hay evaluaciones registradas.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+        <form class="logout-form" method="post" action="{{ url_for('cerrar_sesion') }}">
+            <button class="button-secondary" type="submit">Cerrar sesión</button>
+        </form>
+    </main>
+</body>
+</html>
