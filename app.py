@@ -1,8 +1,9 @@
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, flash, session
-import sqlite3
+import os
+import psycopg2
+from psycopg2.extras import RealDictCursor
 from datetime import datetime
-from pathlib import Path
 
 app = Flask(__name__)
 app.secret_key = "clave_secreta_cambiar"
@@ -10,8 +11,7 @@ app.secret_key = "clave_secreta_cambiar"
 ADMIN_USERNAME = "admin"
 ADMIN_PASSWORD = "pou"
 
-BASE_DIR = Path(__file__).resolve().parent
-DATABASE = BASE_DIR / "evaluaciones.db"
+DATABASE_URL = os.environ.get("DATABASE_URL")
 
 
 preguntas = [
@@ -38,27 +38,26 @@ preguntas_abiertas = [
 
 
 def conectar():
-    conn = sqlite3.connect(str(DATABASE))
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA busy_timeout = 5000")
-    return conn
+    if not DATABASE_URL:
+        raise RuntimeError("Configura la variable de entorno DATABASE_URL para PostgreSQL.")
+    return psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
 
 
 def crear_tabla():
     conn = conectar()
     try:
-        conn.execute("""
+        with conn.cursor() as cursor:
+            cursor.execute("""
             CREATE TABLE IF NOT EXISTS docentes (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id SERIAL PRIMARY KEY,
                 nombre TEXT NOT NULL,
                 semestre TEXT NOT NULL,
                 UNIQUE(nombre, semestre)
             )
-        """)
-        conn.execute("""
+            """)
+            cursor.execute("""
             CREATE TABLE IF NOT EXISTS evaluaciones (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id SERIAL PRIMARY KEY,
                 docente_id INTEGER REFERENCES docentes(id),
                 nombre_docente TEXT NOT NULL,
                 grupo TEXT NOT NULL,
@@ -80,17 +79,20 @@ def crear_tabla():
                 abierta4 TEXT,
                 abierta5 TEXT
             )
-        """)
-        columnas = {
-            fila["name"]
-            for fila in conn.execute("PRAGMA table_info(evaluaciones)")
-        }
-        if "docente_id" not in columnas:
-            conn.execute(
-                "ALTER TABLE evaluaciones ADD COLUMN docente_id INTEGER REFERENCES docentes(id)"
-            )
-        if "semestre" not in columnas:
-            conn.execute("ALTER TABLE evaluaciones ADD COLUMN semestre TEXT")
+            """)
+            cursor.execute("""
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = current_schema()
+                  AND table_name = 'evaluaciones'
+            """)
+            columnas = {fila["column_name"] for fila in cursor.fetchall()}
+            if "docente_id" not in columnas:
+                cursor.execute(
+                    "ALTER TABLE evaluaciones ADD COLUMN docente_id INTEGER REFERENCES docentes(id)"
+                )
+            if "semestre" not in columnas:
+                cursor.execute("ALTER TABLE evaluaciones ADD COLUMN semestre TEXT")
         conn.commit()
     finally:
         conn.close()
@@ -100,7 +102,8 @@ def guardar_evaluacion(docente_id, nombre_docente, grupo, respuestas, abiertas):
     conn = conectar()
     try:
         with conn:
-            cursor = conn.execute("""
+            with conn.cursor() as cursor:
+                cursor.execute("""
                 INSERT INTO evaluaciones (
                     docente_id, nombre_docente, semestre, grupo, fecha,
                     p1, p2, p3, p4, p5,
@@ -108,17 +111,19 @@ def guardar_evaluacion(docente_id, nombre_docente, grupo, respuestas, abiertas):
                     abierta1, abierta2, abierta3,
                     abierta4, abierta5
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                docente_id,
-                nombre_docente,
-                grupo,
-                grupo,
-                datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                *respuestas,
-                *abiertas
-            ))
-            return cursor.lastrowid
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id
+                """, (
+                    docente_id,
+                    nombre_docente,
+                    grupo,
+                    grupo,
+                    datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    *respuestas,
+                    *abiertas
+                ))
+                return cursor.fetchone()["id"]
     finally:
         conn.close()
 
@@ -144,10 +149,12 @@ def index():
 
         conn = conectar()
         try:
-            docente = conn.execute(
-                "SELECT id, nombre, semestre FROM docentes WHERE id = ? AND semestre = ?",
-                (docente_id, grupo)
-            ).fetchone()
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "SELECT id, nombre, semestre FROM docentes WHERE id = %s AND semestre = %s",
+                    (docente_id, grupo)
+                )
+                docente = cursor.fetchone()
         finally:
             conn.close()
 
@@ -182,12 +189,15 @@ def index():
 
     conn = conectar()
     try:
-        docentes = conn.execute(
-            "SELECT id, nombre, semestre AS grupo FROM docentes ORDER BY nombre, semestre"
-        ).fetchall()
-        grupos = conn.execute(
-            "SELECT DISTINCT semestre AS grupo FROM docentes ORDER BY semestre"
-        ).fetchall()
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT id, nombre, semestre AS grupo FROM docentes ORDER BY nombre, semestre"
+            )
+            docentes = cursor.fetchall()
+            cursor.execute(
+                "SELECT DISTINCT semestre AS grupo FROM docentes ORDER BY semestre"
+            )
+            grupos = cursor.fetchall()
     finally:
         conn.close()
 
@@ -203,7 +213,7 @@ def index():
 @app.route("/admin", methods=["GET", "POST"])
 def admin():
     if session.get("admin_autenticado"):
-        return render_template("admin.html", database_path=DATABASE.resolve())
+        return render_template("admin.html")
 
     if request.method == "POST":
         usuario = request.form.get("usuario", "")
@@ -235,12 +245,13 @@ def administrar_docentes():
             conn = conectar()
             try:
                 with conn:
-                    conn.execute(
-                        "INSERT INTO docentes (nombre, semestre) VALUES (?, ?)",
-                        (nombre, grupo)
-                    )
+                    with conn.cursor() as cursor:
+                        cursor.execute(
+                            "INSERT INTO docentes (nombre, semestre) VALUES (%s, %s)",
+                            (nombre, grupo)
+                        )
                 flash("El docente se agregó correctamente.")
-            except sqlite3.IntegrityError:
+            except psycopg2.IntegrityError:
                 flash("Ese docente ya está registrado en ese grupo.")
             finally:
                 conn.close()
@@ -248,9 +259,11 @@ def administrar_docentes():
 
     conn = conectar()
     try:
-        docentes = conn.execute(
-            "SELECT id, nombre, semestre AS grupo FROM docentes ORDER BY nombre, semestre"
-        ).fetchall()
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT id, nombre, semestre AS grupo FROM docentes ORDER BY nombre, semestre"
+            )
+            docentes = cursor.fetchall()
     finally:
         conn.close()
     return render_template("docentes.html", docentes=docentes)
@@ -263,15 +276,17 @@ def eliminar_docente(docente_id):
     try:
         try:
             with conn:
-                cursor = conn.execute(
-                    "DELETE FROM docentes WHERE id = ?",
-                    (docente_id,)
-                )
-            if cursor.rowcount:
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        "DELETE FROM docentes WHERE id = %s",
+                        (docente_id,)
+                    )
+                    eliminadas = cursor.rowcount
+            if eliminadas:
                 flash("El docente se eliminó correctamente.")
             else:
                 flash("No se encontró el docente.")
-        except sqlite3.IntegrityError:
+        except psycopg2.IntegrityError:
             flash("No se puede eliminar el docente porque tiene evaluaciones. Elimina primero sus registros.")
     finally:
         conn.close()
@@ -284,11 +299,13 @@ def eliminar_evaluacion(evaluacion_id):
     conn = conectar()
     try:
         with conn:
-            cursor = conn.execute(
-                "DELETE FROM evaluaciones WHERE id = ?",
-                (evaluacion_id,)
-            )
-        if cursor.rowcount:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "DELETE FROM evaluaciones WHERE id = %s",
+                    (evaluacion_id,)
+                )
+                eliminadas = cursor.rowcount
+        if eliminadas:
             flash("El registro se eliminó correctamente.")
         else:
             flash("No se encontró el registro.")
@@ -307,12 +324,14 @@ def gracias():
 def registros():
     conn = conectar()
     try:
-        evaluaciones = conn.execute("""
-            SELECT *,
-                   (p1+p2+p3+p4+p5+p6+p7+p8+p9+p10) / 10.0 AS promedio
-            FROM evaluaciones
-            ORDER BY id DESC
-        """).fetchall()
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT *,
+                       (p1+p2+p3+p4+p5+p6+p7+p8+p9+p10) / 10.0 AS promedio
+                FROM evaluaciones
+                ORDER BY id DESC
+            """)
+            evaluaciones = cursor.fetchall()
     finally:
         conn.close()
 
